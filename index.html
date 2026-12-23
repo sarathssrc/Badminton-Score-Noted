@@ -20,7 +20,7 @@ section{background:var(--card);border:1px solid var(--line);border-radius:10px;p
 #msg{font-weight:600}
 </style></head><body>
 <header><nav><h1 style="width:100%">Badminton score book</h1></nav><nav id="tabs"></nav></header>
-<main><p id="msg" role="status">Loading…</p><section id="signin" hidden><h2>Log in with your phone</h2><div class="row"><input id="num" type="tel" value="+91" aria-label="Phone number"><button class="go" id="send">Send OTP</button></div><div class="row"><input id="otp" inputmode="numeric" placeholder="6-digit OTP" aria-label="OTP"><button class="go" id="check">Verify</button></div><div id="captcha"></div></section><div id="view"></div><datalist id="pl"></datalist></main>
+<main><p id="msg" role="status">Loading…</p><section id="signin" hidden><h2>Create your player ID</h2><div class="row"><input id="who" placeholder="Your name" maxlength="30"><input id="num" type="tel" placeholder="10-digit phone number"></div><button class="go" id="make">Create my ID</button></section><div id="view"></div><datalist id="pl"></datalist></main>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
@@ -59,7 +59,7 @@ function render(){
  if(tab=='Stats')v.innerHTML='<section><h2>Top 10 performers</h2>'+table(list('matches'),t=>t,'Player',true)+'</section><section><h2>Player stats</h2>'+table(list('matches'),t=>t,'Player')+'</section>';
  if(tab=='Tournaments')v.innerHTML='<section><h2>New tournament</h2><div class="row"><input id="tn" placeholder="Tournament name"><select id="tt"><option>Singles</option><option>Doubles</option></select><button class="go" id="addT">Create</button></div></section>'+list('tours').reverse().map(t=>tour(t,P)).join('');
  $('pl').innerHTML=P.map(p=>'<option value="'+esc(code(p.id)+' '+p.name)+'">').join('');
- if(tab=='Players')v.innerHTML='<section>'+(D.players[me]&&!D.players[me].removed?'<h2>My account</h2><p><b>'+esc(name(me))+'</b><br>Player ID: <b>'+esc(code(me))+'</b></p>'+table(list('matches').filter(m=>[...m.a,...m.b].includes(me)),t=>t.includes(me)?[me]:[],'Player'):'<h2>Create your player</h2><div class="row"><input id="pn" placeholder="Your name" maxlength="30"><button class="go" id="reg">Create account</button></div>')+'<p><button id="out">Log out</button></p>'+'</section><section><h2>Players</h2>'+P.map(p=>'<div class="row"><span style="flex:1">'+esc(p.name)+' – <b>'+esc(code(p.id))+'</b></span>'+(p.id==me?'<button data-gone="'+esc(p.id)+'">'+(armed==p.id?'Confirm remove':'Remove')+'</button>':'')+'</div>').join('')+'</section>';
+ if(tab=='Players')v.innerHTML='<section>'+(D.players[me]&&!D.players[me].removed?'<h2>My account</h2><p><b>'+esc(name(me))+'</b><br>Player ID: <b>'+esc(code(me))+'</b></p>'+table(list('matches').filter(m=>[...m.a,...m.b].includes(me)),t=>t.includes(me)?[me]:[],'Player'):'<h2>Create your player</h2><div class="row"><input id="pn" placeholder="Your name" maxlength="30"><button class="go" id="reg">Create account</button></div>')+'</section><section><h2>Players</h2>'+P.map(p=>'<div class="row"><span style="flex:1">'+esc(p.name)+' – <b>'+esc(code(p.id))+'</b></span>'+(p.id==me?'<button data-gone="'+esc(p.id)+'">'+(armed==p.id?'Confirm remove':'Remove')+'</button>':'')+'</div>').join('')+'</section>';
 }
 let L=null,sure=false;try{L=JSON.parse(localStorage.getItem('live'))}catch(e){}
 function keep(){try{localStorage.setItem('live',JSON.stringify(L))}catch(e){}}
@@ -113,9 +113,9 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
   const all=[...A,...B];if(all.includes('')||new Set(all).size<all.length)return say('Enter a valid, different player ID for every spot.');
   L={a:A,b:B,target:+$('target').value,deuce:$('deuce').checked,tour:'',log:[]};sure=false;keep();render()}
 });
-const auth=firebase.auth();let confirm_,verifier;
-$('send').onclick=async()=>{say('Sending…');try{verifier=verifier||new firebase.auth.RecaptchaVerifier('captcha',{size:'invisible'});confirm_=await auth.signInWithPhoneNumber($('num').value.replace(/\s/g,''),verifier);say('Enter the OTP.')}catch(e){say(e.message);if(verifier){verifier.clear();verifier=null;$('captcha').innerHTML=''}}};
-$('check').onclick=async()=>{if(!confirm_)return say('Tap Send OTP first.');try{await confirm_.confirm($('otp').value.trim())}catch(e){say('Wrong or expired OTP.')}};
+const auth=firebase.auth();let pending=null;
+$('make').onclick=async()=>{const n=$('who').value.trim(),num=$('num').value.replace(/\D/g,'').slice(-10);if(!n)return say('Enter your name.');if(num.length<10)return say('Enter a 10-digit phone number.');pending={n,num};$('make').disabled=true;say('Creating…');try{await auth.signInAnonymously()}catch(e){$('make').disabled=false;say(e.message)}};
 auth.onAuthStateChanged(u=>{$('signin').hidden=!!u;if(!u)return say('');me=u.uid;db=firebase.firestore();say('Loading…');const got=new Set;
+ if(pending){db.collection('players').doc(me).set({name:pending.n,at:Date.now()}).catch(()=>say('Not saved. Check the Firestore rules.'));db.collection('phones').doc(me).set({number:pending.num}).catch(()=>say('Phone number not saved. Check the Firestore rules.'));pending=null}
  for(const k in D)db.collection(k).onSnapshot(s=>{D[k]={};s.docs.forEach(d=>{const x=d.data();if(k=='matches')x.games=JSON.parse(x.games);D[k][d.id]=x});got.add(k);if(got.size<3)return;const first=!ready;ready=true;if(first){say('');if(!D.players[me]||D.players[me].removed)tab='Players'}if(first||!['Match','Players'].includes(tab)&&document.activeElement.id!='tn')render()},()=>say('Could not load data. Check the Firestore rules.'))});
 </script></body></html>
