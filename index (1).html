@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Badminton score book</title>
+<meta name="claude:search" content="A badminton score book. Record singles and doubles matches, run tournaments, and see each player's wins, losses and points. Court-green header with tabbed screens.">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3f7f5;--card:#fff;--ink:#10261d;--line:#c9d8d0;--court:#0f6b4a;--shuttle:#f2d544;color-scheme:light dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0d1a15;--card:#152a21;--ink:#e8f2ed;--line:#2d4a3d}}
+:root[data-theme=dark]{--bg:#0d1a15;--card:#152a21;--ink:#e8f2ed;--line:#2d4a3d}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px Barlow,sans-serif}
+header{background:var(--court);color:#fff;border-bottom:4px solid var(--shuttle);padding:14px}
+h1,h2{font-family:'Barlow Condensed',sans-serif;margin:0 0 8px}main,nav{max-width:720px;margin:auto}main{padding:12px}
+nav{display:flex;gap:6px;flex-wrap:wrap}
+button,input,select{font:inherit;padding:9px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);max-width:100%}
+button{cursor:pointer;font-weight:600}.go,nav .on{background:var(--shuttle);color:#10261d;border-color:var(--shuttle)}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;align-items:center}.row>select,.row>input{flex:1;min-width:130px}
+.row>input.n{min-width:0;flex:0 0 76px}.wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}td,th{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right}td:first-child,th:first-child{text-align:left}
+#msg{font-weight:600}
+</style></head><body>
+<header><nav><h1 style="width:100%">Badminton score book</h1></nav><nav id="tabs"></nav></header>
+<main><p id="msg" role="status">Loading…</p><section id="signin" hidden><h2>Create your player ID</h2><div class="row"><input id="who" placeholder="Your name" maxlength="30"><input id="num" type="tel" placeholder="10-digit phone number"></div><button class="go" id="make">Create my ID</button></section><div id="view"></div><datalist id="pl"></datalist></main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+firebase.initializeApp({apiKey:"AIzaSyAc8yyiwSMODbkLfJfhKMBNpp1y4Kfxdhk",authDomain:"badminton-score-5f0fe.firebaseapp.com",projectId:"badminton-score-5f0fe",storageBucket:"badminton-score-5f0fe.firebasestorage.app",messagingSenderId:"749116271578",appId:"1:749116271578:web:39d199333394c539f02ee3"});
+const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const D={players:{},matches:{},tours:{}};let db=null,tab='Match',armed='',ready=false;
+const name=id=>D.players[id]?.name||'Unknown',team=t=>t.map(name).join(' & ');
+const list=k=>Object.entries(D[k]).map(([id,v])=>({id,...v})).sort((a,b)=>a.at-b.at);
+function say(t){$('msg').textContent=t}
+function local(){try{localStorage.setItem('bsb',JSON.stringify(D))}catch(e){say('Could not save on this device.')}}
+async function save(k,v,id){id=id||Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+ if(v&&k!='players')v={...v,by:v.by||me};
+ try{if(db){v?await db.doc(k+'/'+id).set(k=='matches'?{...v,games:JSON.stringify(v.games)}:v):await db.doc(k+'/'+id).delete()}
+ if(v)D[k][id]=v;else delete D[k][id];if(!db)local();return true}catch(e){say('Not saved. Check your access and try again.');return false}}
+const wins=m=>m.games.filter(g=>g[0]>g[1]).length>m.games.length/2?0:1;
+const rate=s=>7*(s.w+1)/(s.p+2)+3*s.f/(s.f+s.ag||1);
+function table(matches,keys,label,top){const S={};
+ for(const m of matches){const w=wins(m);[m.a,m.b].forEach((t,i)=>{for(const k of keys(t)){const s=S[k]||=( {p:0,w:0,f:0,ag:0,s:0,d:0,o:0});s.p++;s.o+=(m.log||[]).filter(x=>k.split('+').includes(x.p)).length;if(w==i)s.w++;t.length>1?s.d++:s.s++;for(const g of m.games){s.f+=g[i];s.ag+=g[1-i]}}})}
+ let r=Object.entries(S).filter(([k])=>!D.players[k]?.removed).sort((x,y)=>top?rate(y[1])-rate(x[1]):y[1].w-x[1].w||(y[1].f-y[1].ag)-(x[1].f-x[1].ag));if(top)r=r.slice(0,10);
+ if(!r.length)return '<p>No matches recorded yet.</p>';
+ return '<div class="wrap"><table><tr><th>'+label+(top?'<th>Rating (out of 10)':'')+'<th>Played<th>Won<th>Lost<th>Win %<th>Points scored<th>Team points won<th>Team points lost<th>Difference<th>Singles<th>Doubles</tr>'+r.map(([k,s],i)=>'<tr><td>'+(top?i+1+'. ':'')+esc(k.split('+').map(name).join(' & '))+[...(top?[rate(s).toFixed(1)]:[]),s.p,s.w,s.p-s.w,Math.round(s.w*100/s.p),s.o,s.f,s.ag,s.f-s.ag,s.s,s.d].map(n=>'<td>'+n).join('')).join('')+'</table></div>'}
+const opts=(a,first)=>'<option value="">'+first+'</option>'+a.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+(x.type?' ('+esc(x.type)+')':'')+'</option>').join('');
+const code=k=>'BD-'+k.slice(-6).toUpperCase();
+const pid=v=>{const c=v.trim().split(' ')[0].toUpperCase();return Object.keys(D.players).find(k=>code(k)==c&&!D.players[k].removed)||''};
+const field=(i,l)=>'<input id="'+i+'" list="pl" placeholder="'+l+' ID" aria-label="'+l+' ID">';
+let me='';try{me=localStorage.getItem('me')||''}catch(e){}
+function signIn(id){me=id;try{localStorage.setItem('me',id)}catch(e){}}
+const hash=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))].map(x=>x.toString(16).padStart(2,'0')).join('');
+function render(){
+ $('tabs').innerHTML=['Match','History','Stats','Tournaments','Players'].map(t=>'<button class="'+(t==tab?'on':'')+'" data-tab="'+t+'">'+t+'</button>').join('');
+ const v=$('view'),P=list('players').filter(p=>!p.removed).sort((a,b)=>a.name.localeCompare(b.name));
+ if(tab=='Match'&&L)board(v);else if(tab=='Match'){const sel=field;
+  v.innerHTML='<section><h2>Record a match</h2><div class="row"><select id="type" aria-label="Match type"><option>Singles</option><option>Doubles</option></select></div><div class="row">'+sel('a1','Side A player')+sel('a2','Side A partner')+'</div><div class="row">'+sel('b1','Side B player')+sel('b2','Side B partner')+'</div>'+'<div class="row">Winning point <select id="target" aria-label="Winning point"><option>21</option><option>24</option><option>30</option></select><label><input type="checkbox" id="deuce" checked> Deuce: win by 2 (30 is the limit)</label></div><button class="go" id="start">Start match</button></section>';mode()}
+ if(tab=='History')v.innerHTML='<section><h2>Match history</h2>'+(list('matches').reverse().map(m=>'<div class="row"><span style="flex:1"><b>'+esc(team(wins(m)?m.b:m.a))+'</b> beat '+esc(team(wins(m)?m.a:m.b))+'<br>'+m.games.map(g=>(wins(m)?[g[1],g[0]]:g).join('-')).join(', ')+' on '+new Date(m.at).toLocaleDateString()+(D.tours[m.tour]?', '+esc(D.tours[m.tour].name):'')+(m.log?'<details><summary>Every point ('+esc(team(m.a))+' score first)</summary><ol>'+trail(m).join('')+'</ol></details>':'')+'</span>'+(m.by==me?'<button data-del="'+esc(m.id)+'">'+(armed==m.id?'Confirm delete':'Delete')+'</button>':'')+'</div>').join('')||'<p>No matches recorded yet.</p>')+'</section>';
+ if(tab=='Stats')v.innerHTML='<section><h2>Top 10 performers</h2>'+table(list('matches'),t=>t,'Player',true)+'</section><section><h2>Player stats</h2>'+table(list('matches'),t=>t,'Player')+'</section>';
+ if(tab=='Tournaments')v.innerHTML='<section><h2>New tournament</h2><div class="row"><input id="tn" placeholder="Tournament name"><select id="tt"><option>Singles</option><option>Doubles</option></select><button class="go" id="addT">Create</button></div></section>'+list('tours').reverse().map(t=>tour(t,P)).join('');
+ $('pl').innerHTML=P.map(p=>'<option value="'+esc(code(p.id)+' '+p.name)+'">').join('');
+ if(tab=='Players')v.innerHTML='<section>'+(D.players[me]&&!D.players[me].removed?'<h2>My account</h2><p><b>'+esc(name(me))+'</b><br>Player ID: <b>'+esc(code(me))+'</b></p>'+table(list('matches').filter(m=>[...m.a,...m.b].includes(me)),t=>t.includes(me)?[me]:[],'Player'):'<h2>Create your player</h2><div class="row"><input id="pn" placeholder="Your name" maxlength="30"><button class="go" id="reg">Create account</button></div>')+'</section><section><h2>Players</h2>'+P.map(p=>'<div class="row"><span style="flex:1">'+esc(p.name)+' – <b>'+esc(code(p.id))+'</b></span>'+(p.id==me?'<button data-gone="'+esc(p.id)+'">'+(armed==p.id?'Confirm remove':'Remove')+'</button>':'')+'</div>').join('')+'</section>';
+}
+let L=null,sure=false;try{L=JSON.parse(localStorage.getItem('live'))}catch(e){}
+function keep(){try{localStorage.setItem('live',JSON.stringify(L))}catch(e){}}
+const score=log=>[log.filter(x=>!x.s).length,log.filter(x=>x.s).length];
+function won(){const s=score(L.log);return [0,1].find(i=>s[i]>=L.target&&(!L.deuce||s[i]-s[1-i]>1||s[i]>=30))}
+function trail(m){const c=[0,0];return m.log.map(x=>{c[x.s]++;return '<li>'+esc(x.p?name(x.p)+' scored':'Opponent fault, point to '+team(x.s?m.b:m.a))+': '+c[0]+'-'+c[1]+'</li>'})}
+function board(v){const s=score(L.log),w=won();v.innerHTML='<section><h2>'+esc(STAGE[L.stage]||'Live match')+' to '+esc(L.target)+'</h2>'+[L.a,L.b].map((t,i)=>'<div style="border-top:1px solid var(--line);padding:8px 0"><div class="row"><b style="flex:1">'+esc(team(t))+'</b><b style="font:700 56px Barlow Condensed,sans-serif">'+s[i]+'</b></div>'+(w===undefined?'<div class="row">'+t.map(p=>'<button class="go" style="flex:1" data-side="'+i+'" data-p="'+esc(p)+'">+1 '+esc(name(p))+'</button>').join('')+'<button data-side="'+i+'" data-p="">+1 opponent fault</button></div>':'')+'</div>').join('')+(w===undefined?'':'<p><b>'+esc(team(w?L.b:L.a))+' won.</b></p><button class="go" id="finish">Save match</button> ')+'<button id="undo">Undo last point</button> <button id="cancel">'+(sure?'Confirm cancel':'Cancel match')+'</button><p>Latest point first</p><ol reversed>'+trail(L).reverse().join('')+'</ol></section>'}
+const key=p=>[...p].sort().join('+');
+const grid=(head,rows)=>'<div class="wrap"><table><tr>'+head.map(h=>'<th>'+h).join('')+rows.map(r=>'<tr>'+r.map(c=>'<td>'+esc(c)).join('')).join('')+'</table></div>';
+const STAGE={S1:'Semi-final 1',S2:'Semi-final 2',T:'Third place match',F:'Final'},KO={};
+function knock(t,T,M,left){const done=M.filter(m=>m.stage);let h='<h2>Knockout</h2>';
+ if(T.length<4)return h+'<p>Add at least 4 teams for semi-finals.</p>';
+ if(left&&!done.length)return h+'<p>Semi-finals open after all group matches are played ('+left+' left).</p>';
+ const R=T.map(x=>{let p=0,w=0,df=0;for(const m of M.filter(m=>!m.stage)){const s=key(m.a)==key(x.p)?0:key(m.b)==key(x.p)?1:-1;if(s<0)continue;p++;w+=+(wins(m)==s);for(const g of m.games)df+=g[s]-g[1-s]}return {p:x.p,w:w/p||0,d:df/p||0}}).sort((a,b)=>b.w-a.w||b.d-a.d);
+ const res={};done.forEach(m=>res[m.stage]=m);
+ const pick=(k,lose)=>{const m=res[k];return m&&(wins(m)==(lose?1:0)?m.a:m.b)};
+ const pairs={S1:[R[0].p,R[3].p],S2:[R[1].p,R[2].p],T:[pick('S1',1),pick('S2',1)],F:[pick('S1'),pick('S2')]};
+ for(const k in STAGE){const m=res[k],[a,b]=m?[m.a,m.b]:pairs[k];let v='Waiting for semi-finals',act='';
+  if(a&&b){v=esc(team(a))+' v '+esc(team(b));if(m)act='<b>'+m.games[0].join('-')+'</b>';else{KO[t.id+':'+k]=[a,b];act='<button class="go" data-ko="'+t.id+':'+k+'">Play</button>'}}
+  h+='<div class="row"><span style="flex:1"><b>'+STAGE[k]+'</b><br>'+v+'</span>'+act+'</div>'}
+ const place=[pick('F'),pick('F',1),pick('T'),pick('T',1)];
+ return h+place.map((p,i)=>p?'<p><b>'+['Champion','Runner-up','Third place','Fourth place'][i]+':</b> '+esc(team(p))+'</p>':'').join('')}
+function tour(t,P){const T=t.teams||[],M=list('matches').filter(m=>m.tour==t.id),d=t.type=='Doubles';let left=0;
+ const sel=(i,l)=>field(i+t.id,l);
+ let h='<section><h2>'+esc(t.name)+' ('+esc(t.type)+')</h2><div class="row"><select id="g'+t.id+'" aria-label="Group">'+[...'ABCDEFGH'].map(g=>'<option value="'+g+'">Group '+g+'</option>').join('')+'</select>'+sel('x','Player')+(d?sel('y','Partner'):'')+'<button data-team="'+t.id+'">Add team</button></div><div class="row">Winning point for next match <select id="w'+t.id+'"><option>21</option><option>24</option><option>30</option></select><label><input type="checkbox" id="u'+t.id+'" checked> Deuce</label></div>';
+ for(const g of [...new Set(T.map(x=>x.g))].sort()){const G=T.map((x,i)=>({...x,i})).filter(x=>x.g==g),S=Object.fromEntries(G.map(x=>[x.i,{p:0,w:0,f:0,a:0}]));let fx='';
+  G.forEach((x,n)=>G.slice(n+1).forEach(y=>{const m=M.find(m=>!m.stage&&[key(m.a),key(m.b)].sort().join()==[key(x.p),key(y.p)].sort().join());let res='<button class="go" data-play="'+t.id+':'+x.i+':'+y.i+'">Play</button>';
+   if(m){const side=key(m.a)==key(x.p)?0:1,w=wins(m);let xs=0,ys=0;for(const s of m.games){xs+=s[side];ys+=s[1-side]}[[x,xs,ys,w==side],[y,ys,xs,w!=side]].forEach(([q,f,a,won])=>{const s=S[q.i];s.p++;s.w+=+won;s.f+=f;s.a+=a});res='<b>'+xs+'-'+ys+'</b>'}else left++;
+   fx+='<div class="row"><span style="flex:1">'+esc(team(x.p))+' v '+esc(team(y.p))+'</span>'+res+'</div>'}));
+  const rows=G.map(x=>({x,...S[x.i]})).sort((a,b)=>b.w-a.w||(b.f-b.a)-(a.f-a.a)).map(s=>[team(s.x.p),s.p,s.w,s.p-s.w,s.f-s.a]);
+  h+='<h2>Group '+esc(g)+'</h2>'+grid(['Team','Played','Won','Lost','Point difference'],rows)+G.filter(x=>!S[x.i].p).map(x=>'<button data-rm="'+t.id+':'+x.i+'">Remove '+esc(team(x.p))+'</button> ').join('')+'<p><b>Fixtures</b></p>'+(fx||'<p>Add at least 2 teams.</p>')}
+ h+=knock(t,T,M,left);
+ const top=[...new Set(T.flatMap(x=>x.p))].map(p=>[name(p),M.filter(m=>[...m.a,...m.b].includes(p)).length,M.flatMap(m=>m.log||[]).filter(x=>x.p===p).length]).sort((a,b)=>b[2]-a[2]).map((r,i)=>[i+1+'. '+r[0],r[1],r[2]]);
+ return h+(T.length?'<h2>Individual top scorers</h2>'+grid(['Player','Matches','Points scored'],top):'')+'<div class="row" style="margin-top:12px"><button class="go" data-keep="'+t.id+'">'+(t.saved?'Saved ✓':'Save tournament')+'</button><button data-drop="'+t.id+'">Cancel tournament</button></div></section>'}
+function mode(){for(const i of ['a2','b2'])$(i).hidden=$('type').value=='Singles'}
+document.addEventListener('change',e=>{if(e.target.id=='type'||e.target.id=='tour')mode()});
+document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||!ready)return;say('');
+ if(b.dataset.tab&&D.players[me]&&!D.players[me].removed){tab=b.dataset.tab;armed='';render()}
+ if(b.dataset.del){if(armed!=b.dataset.del){armed=b.dataset.del;render()}else if(await save('matches',null,armed))render()}
+ if(b.dataset.gone){const id=b.dataset.gone;if(L&&[...L.a,...L.b].includes(id))return say('This player is in the live match. Finish or cancel it first.');if(armed!=id){armed=id;render()}else{b.disabled=true;const p=D.players[id];if(await save('players',{name:p.name,at:p.at,removed:true},id)){if(me==id)signIn('');armed='';render();say('Player removed.')}else b.disabled=false}}
+ if(b.id=='out'){await firebase.auth().signOut();location.reload()}
+ if(b.id=='reg'){const n=$('pn').value.trim();if(!n)return say('Enter your name.');b.disabled=true;if(await save('players',{name:n,at:Date.now()},me)){render();say('Account created. Your ID is '+code(me))}else b.disabled=false}
+ if(b.dataset.keep){const id=b.dataset.keep,{id:_,...t}={...D.tours[id]};b.disabled=true;const ok=await save('tours',{...t,saved:true},id);render();if(ok)say('Tournament saved.')}
+ if(b.dataset.drop){const id=b.dataset.drop;b.disabled=true;if(await save('tours',null,id)){if(L&&L.tour==id){L=null;keep()}render();say('Tournament cancelled.')}else b.disabled=false}
+ if(b.dataset.ko){if(L)return say('Finish or cancel the live match first (Match tab).');const [id,stage]=b.dataset.ko.split(':'),[x,y]=KO[b.dataset.ko];L={a:x,b:y,stage,target:+$('w'+id).value,deuce:$('u'+id).checked,tour:id,log:[]};sure=false;keep();tab='Match';render()}
+ if(b.dataset.team){if(list('matches').some(m=>m.tour==b.dataset.team&&m.stage))return say('Teams are locked once knockouts start.');}
+ if(b.dataset.team){const id=b.dataset.team,t=D.tours[id],p=[pid($('x'+id).value)];if(t.type=='Doubles')p.push(pid($('y'+id).value));if(p.includes('')||new Set(p).size<p.length)return say('Enter valid player IDs for this team.');if((t.teams||[]).some(q=>q.p.some(i=>p.includes(i))))return say('That player is already in a team.');b.disabled=true;await save('tours',{...t,teams:[...(t.teams||[]),{g:$('g'+id).value,p}]},id);render()}
+ if(b.dataset.rm){const [id,i]=b.dataset.rm.split(':'),t=D.tours[id];b.disabled=true;await save('tours',{...t,teams:t.teams.filter((q,n)=>n!=i)},id);render()}
+ if(b.dataset.play){if(L)return say('Finish or cancel the live match first (Match tab).');const [id,i,j]=b.dataset.play.split(':'),T=D.tours[id].teams;L={a:T[i].p,b:T[j].p,target:+$('w'+id).value,deuce:$('u'+id).checked,tour:id,log:[]};sure=false;keep();tab='Match';render()}
+ if(b.id=='start'){const d=$('type').value=='Doubles',A=[pid($('a1').value)],B=[pid($('b1').value)];if(d){A.push(pid($('a2').value));B.push(pid($('b2').value))}
+  const all=[...A,...B];if(all.includes('')||new Set(all).size<all.length)return say('Enter a valid, different player ID for every spot.');
+  L={a:A,b:B,target:+$('target').value,deuce:$('deuce').checked,tour:'',log:[]};sure=false;keep();render()}
+});
+const auth=firebase.auth();let pending=null;
+$('make').onclick=async()=>{const n=$('who').value.trim(),num=$('num').value.replace(/\D/g,'').slice(-10);if(!n)return say('Enter your name.');if(num.length<10)return say('Enter a 10-digit phone number.');pending={n,num};$('make').disabled=true;say('Creating…');try{await auth.signInAnonymously()}catch(e){$('make').disabled=false;say(e.message)}};
+auth.onAuthStateChanged(u=>{$('signin').hidden=!!u;if(!u)return say('');me=u.uid;db=firebase.firestore();say('Loading…');const got=new Set;
+ if(pending){db.collection('players').doc(me).set({name:pending.n,at:Date.now()}).catch(()=>say('Not saved. Check the Firestore rules.'));db.collection('phones').doc(me).set({number:pending.num}).catch(()=>say('Phone number not saved. Check the Firestore rules.'));pending=null}
+ for(const k in D)db.collection(k).onSnapshot(s=>{D[k]={};s.docs.forEach(d=>{const x=d.data();if(k=='matches')x.games=JSON.parse(x.games);D[k][d.id]=x});got.add(k);if(got.size<3)return;const first=!ready;ready=true;if(first){say('');if(!D.players[me]||D.players[me].removed)tab='Players'}if(first||!['Match','Players'].includes(tab)&&document.activeElement.id!='tn')render()},()=>say('Could not load data. Check the Firestore rules.'))});
+</script></body></html>
