@@ -4,7 +4,7 @@
 <title>Badminton score book</title>
 <meta name="claude:search" content="A badminton score book. Record singles and doubles matches, run tournaments, and see each player's wins, losses and points. Court-green header with tabbed screens.">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@700&display=swap" rel="stylesheet">
-<style>
+<style>[hidden]{display:none!important}
 :root{--bg:#f3f7f5;--card:#fff;--ink:#10261d;--line:#c9d8d0;--court:#0f6b4a;--shuttle:#f2d544;color-scheme:light dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0d1a15;--card:#152a21;--ink:#e8f2ed;--line:#2d4a3d}}
 :root[data-theme=dark]{--bg:#0d1a15;--card:#152a21;--ink:#e8f2ed;--line:#2d4a3d}
@@ -20,7 +20,7 @@ section{background:var(--card);border:1px solid var(--line);border-radius:10px;p
 #msg{font-weight:600}
 </style></head><body>
 <header><nav><h1 style="width:100%">Badminton score book</h1></nav><nav id="tabs"></nav></header>
-<main><p id="msg" role="status">Loading…</p><section id="signin" hidden><h2>Create your player ID</h2><div class="row"><input id="who" placeholder="Your name" maxlength="30"><input id="num" type="tel" placeholder="10-digit phone number"></div><button class="go" id="make">Create my ID</button></section><div id="view"></div><datalist id="pl"></datalist></main>
+<main><p id="msg" role="status">Loading…</p><section id="signin" hidden><h2>Log in</h2><div class="row"><input id="num" type="tel" placeholder="10-digit phone number"><button class="go" id="enter">Log in</button></div><p>New player? Enter your number above and your name below.</p><div class="row"><input id="who" placeholder="Your name" maxlength="30"><button id="join">Create account</button></div></section><div id="view"></div><datalist id="pl"></datalist></main>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
@@ -33,7 +33,7 @@ const list=k=>Object.entries(D[k]).map(([id,v])=>({id,...v})).sort((a,b)=>a.at-b
 function say(t){$('msg').textContent=t}
 function local(){try{localStorage.setItem('bsb',JSON.stringify(D))}catch(e){say('Could not save on this device.')}}
 async function save(k,v,id){id=id||Date.now().toString(36)+Math.random().toString(36).slice(2,6);
- if(v&&k!='players')v={...v,by:v.by||me};
+ if(v&&k!='players')v={...v,by:v.by||uid};
  try{if(db){v?await db.doc(k+'/'+id).set(k=='matches'?{...v,games:JSON.stringify(v.games)}:v):await db.doc(k+'/'+id).delete()}
  if(v)D[k][id]=v;else delete D[k][id];if(!db)local();return true}catch(e){say('Not saved. Check your access and try again.');return false}}
 const wins=m=>m.games.filter(g=>g[0]>g[1]).length>m.games.length/2?0:1;
@@ -55,11 +55,11 @@ function render(){
  const v=$('view'),P=list('players').filter(p=>!p.removed).sort((a,b)=>a.name.localeCompare(b.name));
  if(tab=='Match'&&L)board(v);else if(tab=='Match'){const sel=field;
   v.innerHTML='<section><h2>Record a match</h2><div class="row"><select id="type" aria-label="Match type"><option>Singles</option><option>Doubles</option></select></div><div class="row">'+sel('a1','Side A player')+sel('a2','Side A partner')+'</div><div class="row">'+sel('b1','Side B player')+sel('b2','Side B partner')+'</div>'+'<div class="row">Winning point <select id="target" aria-label="Winning point"><option>21</option><option>24</option><option>30</option></select><label><input type="checkbox" id="deuce" checked> Deuce: win by 2 (30 is the limit)</label></div><button class="go" id="start">Start match</button></section>';mode()}
- if(tab=='History')v.innerHTML='<section><h2>Match history</h2>'+(list('matches').reverse().map(m=>'<div class="row"><span style="flex:1"><b>'+esc(team(wins(m)?m.b:m.a))+'</b> beat '+esc(team(wins(m)?m.a:m.b))+'<br>'+m.games.map(g=>(wins(m)?[g[1],g[0]]:g).join('-')).join(', ')+' on '+new Date(m.at).toLocaleDateString()+(D.tours[m.tour]?', '+esc(D.tours[m.tour].name):'')+(m.log?'<details><summary>Every point ('+esc(team(m.a))+' score first)</summary><ol>'+trail(m).join('')+'</ol></details>':'')+'</span>'+(m.by==me?'<button data-del="'+esc(m.id)+'">'+(armed==m.id?'Confirm delete':'Delete')+'</button>':'')+'</div>').join('')||'<p>No matches recorded yet.</p>')+'</section>';
+ if(tab=='History')v.innerHTML='<section><h2>Match history</h2>'+(list('matches').reverse().map(m=>'<div class="row"><span style="flex:1"><b>'+esc(team(wins(m)?m.b:m.a))+'</b> beat '+esc(team(wins(m)?m.a:m.b))+'<br>'+m.games.map(g=>(wins(m)?[g[1],g[0]]:g).join('-')).join(', ')+' on '+new Date(m.at).toLocaleDateString()+(D.tours[m.tour]?', '+esc(D.tours[m.tour].name):'')+(m.log?'<details><summary>Every point ('+esc(team(m.a))+' score first)</summary><ol>'+trail(m).join('')+'</ol></details>':'')+'</span>'+(m.by==uid?'<button data-del="'+esc(m.id)+'">'+(armed==m.id?'Confirm delete':'Delete')+'</button>':'')+'</div>').join('')||'<p>No matches recorded yet.</p>')+'</section>';
  if(tab=='Stats')v.innerHTML='<section><h2>Top 10 performers</h2>'+table(list('matches'),t=>t,'Player',true)+'</section><section><h2>Player stats</h2>'+table(list('matches'),t=>t,'Player')+'</section>';
  if(tab=='Tournaments')v.innerHTML='<section><h2>New tournament</h2><div class="row"><input id="tn" placeholder="Tournament name"><select id="tt"><option>Singles</option><option>Doubles</option></select><button class="go" id="addT">Create</button></div></section>'+list('tours').reverse().map(t=>tour(t,P)).join('');
  $('pl').innerHTML=P.map(p=>'<option value="'+esc(code(p.id)+' '+p.name)+'">').join('');
- if(tab=='Players')v.innerHTML='<section>'+(D.players[me]&&!D.players[me].removed?'<h2>My account</h2><p><b>'+esc(name(me))+'</b><br>Player ID: <b>'+esc(code(me))+'</b></p>'+table(list('matches').filter(m=>[...m.a,...m.b].includes(me)),t=>t.includes(me)?[me]:[],'Player'):'<h2>Create your player</h2><div class="row"><input id="pn" placeholder="Your name" maxlength="30"><button class="go" id="reg">Create account</button></div>')+'</section><section><h2>Players</h2>'+P.map(p=>'<div class="row"><span style="flex:1">'+esc(p.name)+' – <b>'+esc(code(p.id))+'</b></span>'+(p.id==me?'<button data-gone="'+esc(p.id)+'">'+(armed==p.id?'Confirm remove':'Remove')+'</button>':'')+'</div>').join('')+'</section>';
+ if(tab=='Players')v.innerHTML='<section>'+(D.players[me]&&!D.players[me].removed?'<h2>My account</h2><p><b>'+esc(name(me))+'</b><br>Player ID: <b>'+esc(code(me))+'</b></p>'+table(list('matches').filter(m=>[...m.a,...m.b].includes(me)),t=>t.includes(me)?[me]:[],'Player')+'<p><button id="out">Log out</button></p>':'<h2>Create your player</h2><div class="row"><input id="pn" placeholder="Your name" maxlength="30"><button class="go" id="reg">Create account</button></div>')+'</section><section><h2>Add a player</h2><div class="row"><input id="pn" placeholder="Player name" maxlength="30"><input id="ph" type="tel" placeholder="Phone number"><button class="go" id="reg">Add player</button></div></section><section><h2>Players</h2>'+P.map(p=>'<div class="row"><span style="flex:1">'+esc(p.name)+' – <b>'+esc(code(p.id))+'</b></span>'+(p.by==uid||p.id==uid?'<button data-gone="'+esc(p.id)+'">'+(armed==p.id?'Confirm remove':'Remove')+'</button>':'')+'</div>').join('')+'</section>';
 }
 let L=null,sure=false;try{L=JSON.parse(localStorage.getItem('live'))}catch(e){}
 function keep(){try{localStorage.setItem('live',JSON.stringify(L))}catch(e){}}
@@ -99,9 +99,12 @@ document.addEventListener('change',e=>{if(e.target.id=='type'||e.target.id=='tou
 document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||!ready)return;say('');
  if(b.dataset.tab&&D.players[me]&&!D.players[me].removed){tab=b.dataset.tab;armed='';render()}
  if(b.dataset.del){if(armed!=b.dataset.del){armed=b.dataset.del;render()}else if(await save('matches',null,armed))render()}
- if(b.dataset.gone){const id=b.dataset.gone;if(L&&[...L.a,...L.b].includes(id))return say('This player is in the live match. Finish or cancel it first.');if(armed!=id){armed=id;render()}else{b.disabled=true;const p=D.players[id];if(await save('players',{name:p.name,at:p.at,removed:true},id)){if(me==id)signIn('');armed='';render();say('Player removed.')}else b.disabled=false}}
- if(b.id=='out'){await firebase.auth().signOut();location.reload()}
- if(b.id=='reg'){const n=$('pn').value.trim();if(!n)return say('Enter your name.');b.disabled=true;if(await save('players',{name:n,at:Date.now()},me)){render();say('Account created. Your ID is '+code(me))}else b.disabled=false}
+ if(b.dataset.gone){const id=b.dataset.gone;if(L&&[...L.a,...L.b].includes(id))return say('This player is in the live match. Finish or cancel it first.');if(armed!=id){armed=id;render()}else{b.disabled=true;const p=D.players[id];if(await save('players',{name:p.name,at:p.at,removed:true},id)){if(me==id)signIn('');armed='';show();say('Player removed.')}else b.disabled=false}}
+ if(b.id=='out'){signIn('');tab='Players';show()}
+ if(b.id=='enter'){const num=digits($('num').value);if(!num)return say('Enter a 10-digit phone number.');try{const id=await lookup(num);if(!id)return say('No account for this number. Enter your name and tap Create account.');signIn(id);tab='Players';show()}catch(e){say('Could not log in. Check your internet and the Firestore rules.')}}
+ if(b.id=='join'||b.id=='reg'){const mine=b.id=='join',n=$(mine?'who':'pn').value.trim(),num=digits($(mine?'num':'ph').value);if(!n)return say('Enter the name.');if(!num)return say('Enter a 10-digit phone number.');b.disabled=true;
+  try{let id=await lookup(num);const had=!!id;if(!id){id=db.collection('players').doc().id;const batch=db.batch();batch.set(db.doc('players/'+id),{name:n,at:Date.now(),by:uid});batch.set(db.doc('phones/'+await hash(num)),{pid:id,by:uid});await batch.commit()}
+   if(mine){signIn(id);tab='Players';show()}else render();say((had?'This number already has an ID: ':'ID created: ')+code(id))}catch(e){say('Not saved. Check the Firestore rules.')}b.disabled=false}
  if(b.dataset.keep){const id=b.dataset.keep,{id:_,...t}={...D.tours[id]};b.disabled=true;const ok=await save('tours',{...t,saved:true},id);render();if(ok)say('Tournament saved.')}
  if(b.dataset.drop){const id=b.dataset.drop;b.disabled=true;if(await save('tours',null,id)){if(L&&L.tour==id){L=null;keep()}render();say('Tournament cancelled.')}else b.disabled=false}
  if(b.dataset.ko){if(L)return say('Finish or cancel the live match first (Match tab).');const [id,stage]=b.dataset.ko.split(':'),[x,y]=KO[b.dataset.ko];L={a:x,b:y,stage,target:+$('w'+id).value,deuce:$('u'+id).checked,tour:id,log:[]};sure=false;keep();tab='Match';render()}
@@ -113,9 +116,12 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
   const all=[...A,...B];if(all.includes('')||new Set(all).size<all.length)return say('Enter a valid, different player ID for every spot.');
   L={a:A,b:B,target:+$('target').value,deuce:$('deuce').checked,tour:'',log:[]};sure=false;keep();render()}
 });
-const auth=firebase.auth();let pending=null;
-$('make').onclick=async()=>{const n=$('who').value.trim(),num=$('num').value.replace(/\D/g,'').slice(-10);if(!n)return say('Enter your name.');if(num.length<10)return say('Enter a 10-digit phone number.');pending={n,num};$('make').disabled=true;say('Creating…');try{await auth.signInAnonymously()}catch(e){$('make').disabled=false;say(e.message)}};
-auth.onAuthStateChanged(u=>{$('signin').hidden=!!u;if(!u)return say('');me=u.uid;db=firebase.firestore();say('Loading…');const got=new Set;
- if(pending){db.collection('players').doc(me).set({name:pending.n,at:Date.now()}).catch(()=>say('Not saved. Check the Firestore rules.'));db.collection('phones').doc(me).set({number:pending.num}).catch(()=>say('Phone number not saved. Check the Firestore rules.'));pending=null}
- for(const k in D)db.collection(k).onSnapshot(s=>{D[k]={};s.docs.forEach(d=>{const x=d.data();if(k=='matches')x.games=JSON.parse(x.games);D[k][d.id]=x});got.add(k);if(got.size<3)return;const first=!ready;ready=true;if(first){say('');if(!D.players[me]||D.players[me].removed)tab='Players'}if(first||!['Match','Players'].includes(tab)&&document.activeElement.id!='tn')render()},()=>say('Could not load data. Check the Firestore rules.'))});
+const auth=firebase.auth();let uid='';
+const digits=v=>{const d=v.replace(/\D/g,'').slice(-10);return d.length==10?d:''};
+async function lookup(num){const s=await db.doc('phones/'+await hash(num)).get();const id=s.exists&&s.data().pid;return id&&D.players[id]&&!D.players[id].removed?id:''}
+function show(){const ok=!!D.players[me]&&!D.players[me].removed;$('signin').hidden=ok;$('view').hidden=$('tabs').hidden=!ok;if(ok)render()}
+// Players who joined before phone login: link their saved number once.
+async function link(){if(!D.players[uid]||D.players[uid].removed)return;if(localStorage.getItem('me')===null)signIn(uid);try{const o=await db.doc('phones/'+uid).get();if(o.exists)await db.doc('phones/'+await hash(o.data().number)).set({pid:uid,by:uid})}catch(e){}}
+auth.onAuthStateChanged(u=>{if(!u){auth.signInAnonymously().catch(e=>say(e.message));return}uid=u.uid;db=firebase.firestore();say('Loading…');const got=new Set;
+ for(const k in D)db.collection(k).onSnapshot(async s=>{D[k]={};s.docs.forEach(d=>{const x=d.data();if(k=='matches')x.games=JSON.parse(x.games);D[k][d.id]=x});got.add(k);if(got.size<3)return;if(!ready){ready=true;say('');tab='Players';await link();show()}else if(!['Match','Players'].includes(tab)&&document.activeElement.id!='tn')render()},()=>say('Could not load data. Check the Firestore rules.'))});
 </script></body></html>
